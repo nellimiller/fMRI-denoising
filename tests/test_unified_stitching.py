@@ -35,6 +35,25 @@ def test_stitching_recovers_signal_without_edge_gaps(timepoints: int) -> None:
     assert np.isfinite(stitched).all()
 
 
+def test_max_windows_uses_input_fill_for_uncovered_frames() -> None:
+    brain = np.ones((2, 2, 2), dtype=bool)
+    starts = window_starts(240, max_windows=1)
+    run = np.ones((*brain.shape, 240), dtype=np.float32) * 7.0
+
+    stitched = stitch_windows(
+        [run[..., :40]],
+        starts,
+        240,
+        brain,
+        detrend=False,
+        allow_incomplete=True,
+        fill_values=run,
+    )
+
+    assert starts == [0]
+    assert np.allclose(stitched, run)
+
+
 def test_run_postprocessing_masks_and_detrends() -> None:
     brain = np.array([[[True]], [[False]]])
     t = np.arange(50, dtype=np.float32)

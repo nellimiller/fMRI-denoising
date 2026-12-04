@@ -228,11 +228,14 @@ def stitch_model_run(
     K: int = 4,
     inference_mode: str = "kpass",
     seed: int = 0,
+    max_windows: int | None = None,
 ) -> dict[str, np.ndarray]:
     """Denoise every model window and stitch clean/noise into PSC run space."""
     from .stitching import stitch_windows, window_starts
 
-    starts = window_starts(run.timepoints, window_length, stride)
+    starts = window_starts(
+        run.timepoints, window_length, stride, max_windows=max_windows
+    )
     clean_windows: list[np.ndarray] = []
     noise_windows: list[np.ndarray] = []
     for index, start in enumerate(starts):
@@ -250,6 +253,18 @@ def stitch_model_run(
         "window_length": window_length,
     }
     return {
-        "clean": stitch_windows(clean_windows, starts, **common),
-        "noise": stitch_windows(noise_windows, starts, **common),
+        "clean": stitch_windows(
+            clean_windows,
+            starts,
+            **common,
+            allow_incomplete=max_windows is not None,
+            fill_values=run.to_psc().to_psc(run.bold),
+        ),
+        "noise": stitch_windows(
+            noise_windows,
+            starts,
+            **common,
+            allow_incomplete=max_windows is not None,
+            fill_values=np.zeros((*run.brain_mask.shape, run.timepoints), dtype=np.float32),
+        ),
     }

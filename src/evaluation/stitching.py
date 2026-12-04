@@ -8,18 +8,23 @@ import numpy as np
 
 
 def window_starts(
-    timepoints: int, window_length: int = 40, stride: int = 20
+    timepoints: int,
+    window_length: int = 40,
+    stride: int = 20,
+    max_windows: int | None = None,
 ) -> list[int]:
     """Return regular starts plus a forced final full-length window."""
     if window_length <= 0 or stride <= 0:
         raise ValueError("window_length and stride must be positive")
+    if max_windows is not None and max_windows <= 0:
+        raise ValueError("max_windows must be positive when provided")
     if timepoints < window_length:
         raise ValueError(f"Run has {timepoints} volumes, fewer than window_length={window_length}")
     starts = list(range(0, timepoints - window_length + 1, stride))
     tail = timepoints - window_length
     if not starts or starts[-1] != tail:
         starts.append(tail)
-    return starts
+    return starts if max_windows is None else starts[:max_windows]
 
 
 def hann_weights(window_length: int, *, edge_floor: float = 1e-3) -> np.ndarray:
@@ -61,6 +66,8 @@ def stitch_windows(
     window_length: int | None = None,
     weights: np.ndarray | None = None,
     detrend: bool = True,
+    allow_incomplete: bool = False,
+    fill_values: np.ndarray | None = None,
 ) -> np.ndarray:
     """Hann-overlap-add model windows into a complete masked PSC run."""
     if len(windows) != len(starts) or not windows:
@@ -89,8 +96,19 @@ def stitch_windows(
         coverage[start:stop] += taper
     if np.any(coverage == 0):
         missing = np.flatnonzero(coverage == 0)
-        raise ValueError(f"Window coverage is incomplete at frames {missing.tolist()}")
-    output /= coverage[None, None, None]
+        if not allow_incomplete:
+            raise ValueError(f"Window coverage is incomplete at frames {missing.tolist()}")
+        if fill_values is None:
+            output[..., missing] = np.nan
+        else:
+            fill = np.asarray(fill_values)
+            if fill.shape != (*spatial_shape, timepoints):
+                raise ValueError(
+                    f"fill_values must have shape {(*spatial_shape, timepoints)}, got {fill.shape}"
+                )
+            output[..., missing] = fill[..., missing]
+    covered = coverage > 0
+    output[..., covered] /= coverage[covered]
     stitched = output.astype(np.float32)
     return remove_run_mean_and_trend(stitched, brain) if detrend else stitched * np.asarray(brain)[..., None]
 
@@ -103,9 +121,12 @@ def stitch_run(
     *,
     window_length: int = 40,
     stride: int = 20,
+    max_windows: int | None = None,
 ) -> np.ndarray:
     """Transform, denoise, and stitch all windows of one native-space run."""
-    starts = window_starts(native.shape[-1], window_length, stride)
+    starts = window_starts(
+        native.shape[-1], window_length, stride, max_windows=max_windows
+    )
     predictions = [
         np.asarray(denoise_window(transform.transform_window(native[..., start : start + window_length], start)[0]))
         for start in starts
@@ -116,4 +137,5 @@ def stitch_run(
         native.shape[-1],
         brain,
         window_length=window_length,
+        allow_incomplete=max_windows is not None,
     )

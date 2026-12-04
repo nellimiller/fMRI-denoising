@@ -4,11 +4,16 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 from pathlib import Path
 from typing import Any
 
 import nibabel as nib
 import numpy as np
+
+_SRC_DIR = Path(__file__).resolve().parent
+if str(_SRC_DIR) not in sys.path:
+    sys.path.insert(0, str(_SRC_DIR))
 
 try:
     from .evaluation.baselines import apply_baseline
@@ -79,6 +84,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--device", default="cpu")
     parser.add_argument("--window-length", type=int, default=40)
     parser.add_argument("--stride", type=int, default=20)
+    parser.add_argument(
+        "--max-windows",
+        type=int,
+        default=None,
+        help="Smoke-test only: evaluate the first N model windows and fill uncovered frames.",
+    )
     parser.add_argument("--floor-fraction", type=float, default=0.25)
     parser.add_argument("--no-native-export", action="store_true")
     parser.add_argument("--nsd-betas", type=Path)
@@ -119,6 +130,9 @@ def run_evaluation(args: argparse.Namespace) -> dict[str, Any]:
         raise ValueError("--runs must contain values from 1 through 12")
     if args.K < 2:
         raise ValueError("--K must be at least 2")
+    max_windows = getattr(args, "max_windows", None)
+    if max_windows is not None and max_windows <= 0:
+        raise ValueError("--max-windows must be positive when provided")
     output_root = Path(args.output_dir)
     output_root.mkdir(parents=True, exist_ok=True)
     specs = _method_specs(args)
@@ -137,6 +151,7 @@ def run_evaluation(args: argparse.Namespace) -> dict[str, Any]:
     diagnostics: dict[str, Any] = {
         "subject": args.subject,
         "requested_runs": args.runs,
+        "max_windows": max_windows,
         "methods": [name for name, _, _ in specs],
         "design": {},
         "checkpoint_training_tr": None,
@@ -212,6 +227,7 @@ def run_evaluation(args: argparse.Namespace) -> dict[str, Any]:
                     K=args.K,
                     inference_mode=mode or "kpass",
                     seed=args.seed + run_number,
+                    max_windows=max_windows,
                 )
                 clean_psc, noise_psc = stitched["clean"], stitched["noise"]
 

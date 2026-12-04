@@ -59,6 +59,7 @@ class EvaluationConfig:
     subject: str = "subj08"
     window_length: int = 40
     stride: int = 20
+    max_windows: int | None = None
     floor_fraction: float = 0.25
     device: str = "cpu"
     checkpoint: Path = DEFAULT_V2_CHECKPOINT
@@ -74,6 +75,8 @@ class EvaluationConfig:
     def __post_init__(self) -> None:
         if self.window_length <= 0 or self.stride <= 0:
             raise ValueError("window_length and stride must be positive")
+        if self.max_windows is not None and self.max_windows <= 0:
+            raise ValueError("max_windows must be positive when provided")
         if self.inference_mode not in {"kpass", "single_masked", "unmasked"}:
             raise ValueError(f"Unsupported inference mode: {self.inference_mode}")
         if self.K < 2 and self.inference_mode == "kpass":
@@ -98,6 +101,7 @@ class EvaluationConfig:
         parser.add_argument("--subject", default="subj08")
         parser.add_argument("--window-length", type=int, default=40)
         parser.add_argument("--stride", type=int, default=20)
+        parser.add_argument("--max-windows", type=int, default=None)
         parser.add_argument("--floor-fraction", type=float, default=0.25)
         parser.add_argument("--device", default="cpu")
         parser.add_argument("--checkpoint", type=Path, default=DEFAULT_V2_CHECKPOINT)

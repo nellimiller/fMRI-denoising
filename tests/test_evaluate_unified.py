@@ -26,10 +26,13 @@ def test_parser_accepts_one_run_smoke_configuration(tmp_path: Path) -> None:
             "kpass",
             "single_masked",
             "unmasked",
+            "--max-windows",
+            "1",
         ]
     )
 
     assert args.runs == [1]
+    assert args.max_windows == 1
     assert evaluate_unified._method_specs(args) == [
         ("noisy", "baseline", None),
         ("bandpass", "baseline", None),
@@ -87,6 +90,7 @@ def test_one_run_report_integration_with_synthetic_fallback(
         window_length=40,
         stride=20,
         floor_fraction=0.25,
+        max_windows=None,
         no_native_export=False,
         nsd_betas=None,
     )
